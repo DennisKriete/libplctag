@@ -105,11 +105,20 @@ int tag_status(ab_tag_p tag) {
 
 int tag_tickler(ab_tag_p tag) {
     int rc = PLCTAG_STATUS_OK;
+    int was_reading = tag->read_in_progress;
+    int was_writing = tag->write_in_progress;
 
     pdebug(DEBUG_MODULE_AB_EIP_LGX_PCCC, DEBUG_SPEW, "Starting.");
 
     rc = check_request_status(tag);
-    if(rc != PLCTAG_STATUS_OK) { return rc; }
+    if(rc != PLCTAG_STATUS_OK) {
+        if(rc_is_error(rc)) {
+            tag->status = (int8_t)rc;
+            if(was_reading) { tag->read_complete = 1; }
+            if(was_writing) { tag->write_complete = 1; }
+        }
+        return rc;
+    }
 
     if(tag->read_in_progress) {
         pdebug(DEBUG_MODULE_AB_EIP_LGX_PCCC, DEBUG_SPEW, "Read in progress.");

@@ -2010,14 +2010,21 @@ int process_requests(ab_session_p session) {
             rc = PLCTAG_STATUS_OK;
         } while(0);
 
-        /* problem? push the requests back on the queue. */
+        /* problem? Mark the requests as failed so the tag side sees the error
+         * and can raise the appropriate callback (e.g. READ_COMPLETED with
+         * an error status).  Pushing them back for silent retry hides the
+         * connection-loss event from the application. */
         if(rc != PLCTAG_STATUS_OK) {
             pdebug(DEBUG_MODULE_AB_SESSION, DEBUG_WARN, "Error sending or receiving requests!");
 
-            pdebug(DEBUG_MODULE_AB_SESSION, DEBUG_INFO, "Pushing %d requests back into the queue.", num_bundled_requests);
+            for(int i = 0; i < num_bundled_requests; i++) {
+                if(bundled_requests[i]) {
+                    bundled_requests[i]->status = rc;
+                    bundled_requests[i]->request_size = 0;
+                    bundled_requests[i]->resp_received = 1;
 
-            for(int i = num_bundled_requests - 1; i >= 0; i--) {
-                if(bundled_requests[i]) { vector_insert(session->requests, 0, bundled_requests[i]); }
+                    bundled_requests[i] = rc_dec(bundled_requests[i]);
+                }
             }
         }
 

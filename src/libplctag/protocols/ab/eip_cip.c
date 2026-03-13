@@ -209,8 +209,22 @@ int tag_tickler(plc_tag_p tag_arg) {
 
     pdebug(DEBUG_MODULE_AB_EIP_CIP, DEBUG_SPEW, "Starting.");
 
+    /* save operation state before check_request_status which may call ab_tag_abort
+     * and clear read_in_progress/write_in_progress. Without this, errors like
+     * timeouts cause an early return and read_complete/write_complete never get
+     * set, so the callback never fires. */
+    int was_reading = tag->read_in_progress;
+    int was_writing = tag->write_in_progress;
+
     rc = check_request_status(tag);
-    if(rc != PLCTAG_STATUS_OK) { return rc; }
+    if(rc != PLCTAG_STATUS_OK) {
+        if(rc_is_error(rc)) {
+            tag->status = (int8_t)rc;
+            if(was_reading) { tag->read_complete = 1; }
+            if(was_writing) { tag->write_complete = 1; }
+        }
+        return rc;
+    }
 
     if(tag->read_in_progress) {
         if(tag->use_connected_msg) {
